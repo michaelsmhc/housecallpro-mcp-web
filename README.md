@@ -5,7 +5,7 @@ repository ships with a **single FastMCP server** that exposes every domain tool
 (customers, jobs, scheduling, invoicing, and more) to desktop or remote AI clients.
 
 ## Highlights
-- 20+ Housecall Pro API domains registered on one server with consistent namespaces
+- **25 Housecall Pro API modules** (114 tools) on one server with consistent namespaces
 - Web-ready deployment via SSE or streamable HTTP transports with configurable host/port
 - Supports Claude Desktop, Claude API with MCP, and any compliant MCP client
 - Per-request API key support: send a Bearer token (Authorization header) from your app
@@ -74,17 +74,34 @@ Environment variable overrides:
 | `HOUSECALLPRO_MOUNT_PATH` | `/mcp` | Base path when using SSE |
 | `HOUSECALLPRO_LOG_LEVEL` | `INFO` | FastMCP log level |
 
-Tools are namespaced by domain (`<namespace>.<tool>`). Examples:
+Tools are namespaced by domain (`<namespace>.<tool>`). All 25 modules:
 
 | Namespace | Example Tools |
 | --- | --- |
+| `application` | `application.get_application`, `application.enable_application` |
+| `appointments` | `appointments.get_job_appointments`, `appointments.create_job_appointment` |
+| `checklists` | `checklists.get_checklists` |
+| `company` | `company.get_company`, `company.update_franchise_info` |
 | `customers` | `customers.get_customers`, `customers.create_customer` |
-| `jobs` | `jobs.get_jobs`, `jobs.create_job`, `jobs.lock_job` |
+| `employees` | `employees.get_employees`, `employees.get_employee_by_id` |
 | `estimates` | `estimates.get_estimates`, `estimates.approve_estimate_options` |
+| `events` | `events.get_events`, `events.get_event_by_id` |
 | `invoices` | `invoices.get_invoices`, `invoices.mark_invoice_paid` |
+| `job_invoices` | `job_invoices.get_job_invoices` |
+| `job_types` | `job_types.get_job_types`, `job_types.create_job_type` |
+| `jobs` | `jobs.get_jobs`, `jobs.create_job`, `jobs.lock_job` |
+| `lead_sources` | `lead_sources.get_lead_sources`, `lead_sources.create_lead_source` |
 | `leads` | `leads.get_leads`, `leads.convert_lead` |
-| `schedule` | `schedule.get_schedule_windows`, `schedule.get_booking_windows` |
+| `material_categories` | `material_categories.get_material_categories` |
+| `materials` | `materials.get_materials`, `materials.create_material` |
 | `pipeline` | `pipeline.get_pipeline_statuses`, `pipeline.update_pipeline_status` |
+| `price_book_services` | `price_book_services.get_price_book_services` |
+| `price_forms` | `price_forms.get_price_forms`, `price_forms.create_price_form` |
+| `routes` | `routes.get_routes` |
+| `schedule` | `schedule.get_schedule_windows`, `schedule.get_booking_windows` |
+| `service_zones` | `service_zones.get_service_zones` |
+| `tags` | `tags.get_tags`, `tags.create_tag` |
+| `webhooks` | `webhooks.create_webhook_subscription`, `webhooks.delete_webhook_subscription` |
 
 The full server currently registers **114 tools** across **25 modules**.
 
