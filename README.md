@@ -79,12 +79,14 @@ Tools are namespaced by domain (`<namespace>.<tool>`). Examples:
 | Namespace | Example Tools |
 | --- | --- |
 | `customers` | `customers.get_customers`, `customers.create_customer` |
-| `jobs` | `jobs.get_jobs`, `jobs.create_job`, `jobs.add_job_note` |
-| `invoices` | `invoices.get_invoice`, `invoices.create_invoice_payment` |
-| `schedule` | `schedule.get_schedule`, `schedule.update_schedule_settings` |
-| `webhooks` | `webhooks.list_webhooks`, `webhooks.create_webhook` |
+| `jobs` | `jobs.get_jobs`, `jobs.create_job`, `jobs.lock_job` |
+| `estimates` | `estimates.get_estimates`, `estimates.approve_estimate_options` |
+| `invoices` | `invoices.get_invoices`, `invoices.mark_invoice_paid` |
+| `leads` | `leads.get_leads`, `leads.convert_lead` |
+| `schedule` | `schedule.get_schedule_windows`, `schedule.get_booking_windows` |
+| `pipeline` | `pipeline.get_pipeline_statuses`, `pipeline.update_pipeline_status` |
 
-The full server currently registers 96 tools across 20 modules.
+The full server currently registers **114 tools** across **25 modules**.
 
 ## Client Configuration
 
