@@ -1,113 +1,92 @@
 #!/usr/bin/env python3
 """
 Housecall Pro Schedule MCP Server
-
-This server provides schedule management functionality for Housecall Pro,
-including retrieving and updating schedule windows, and getting booking windows.
 """
 
-import os
-from typing import Optional, Dict, Any
+from __future__ import annotations
 
-import httpx
+from typing import Any, Dict, List, Optional
+
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-# Load environment variables
+from housecallpro_http import make_api_request
+
 load_dotenv()
 
-# FastMCP server
 mcp = FastMCP("Housecall Pro Schedule")
-
-# Configuration
-API_KEY = os.getenv("HOUSECALL_PRO_API_KEY")
-API_BASE_URL = "https://api.housecallpro.com"
-
-if not API_KEY:
-    raise ValueError("HOUSECALL_PRO_API_KEY environment variable is required")
-
-
-def get_headers() -> Dict[str, str]:
-    """
-    Returns the headers needed for API requests including authentication.
-    """
-    return {
-        "Authorization": f"Token {API_KEY}",
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
 
 
 @mcp.tool()
 async def get_schedule_windows() -> Dict[str, Any]:
-    """
-    Retrieves the organization's configured schedule availability.
-
-    Returns:
-        A dictionary containing the schedule availability including daily windows.
-    """
-    headers = get_headers()
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"{API_BASE_URL}/company/schedule_availability",
-            headers=headers,
-        )
-        response.raise_for_status()
-        return response.json()
+    """Retrieve the organisation's schedule availability."""
+    return await make_api_request("GET", "/company/schedule_availability")
 
 
 @mcp.tool()
-async def update_schedule_windows(schedule_settings: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Updates the company's schedule availability configuration.
+async def update_schedule_windows(
+    availability_buffer_in_days: int,
+    daily_schedule_windows: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Update the company's schedule availability.
 
     Args:
-        schedule_settings: Complete schedule availability payload matching the Housecall
-                           Pro schema (e.g., daily_availabilities, buffers).
-
-    Returns:
-        A dictionary containing the updated schedule availability.
+        availability_buffer_in_days: Buffer before the earliest
+            bookable date.
+        daily_schedule_windows: List of day definitions, each with
+            ``day_name`` and ``schedule_windows`` (list of
+            ``{"start_time": …, "end_time": …}``).
     """
-    headers = get_headers()
-    async with httpx.AsyncClient() as client:
-        response = await client.put(
-            f"{API_BASE_URL}/company/schedule_availability",
-            headers=headers,
-            json=schedule_settings,
-        )
-        response.raise_for_status()
-        return response.json()
+    data = {
+        "availability_buffer_in_days": availability_buffer_in_days,
+        "daily_schedule_windows": daily_schedule_windows,
+    }
+    return await make_api_request(
+        "PUT", "/company/schedule_availability", json=data
+    )
 
 
 @mcp.tool()
 async def get_booking_windows(
-    start_date: Optional[str] = None, show_for_days: Optional[int] = None
+    start_date: Optional[str] = None,
+    show_for_days: Optional[int] = None,
+    service_id: Optional[str] = None,
+    service_duration: Optional[int] = None,
+    price_form_id: Optional[str] = None,
+    employee_ids: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """
-    Retrieves available booking windows using configured online booking rules.
+    """Get available online-booking windows.
 
     Args:
-        start_date: Optional date string (YYYY-MM-DD) indicating when to begin the search.
-        show_for_days: Optional number of days to include in the response.
-
-    Returns:
-        A dictionary containing available booking windows.
+        start_date: Start date (``"YYYY-MM-DDTHH:MM:SS"`` format).
+            Defaults to the next day with an available window.
+        show_for_days: Number of days to include (default: 7).
+        service_id: Filter by pros assigned to this service and use
+            its configured duration for window size.
+        service_duration: Override window duration in minutes
+            (positive integer).
+        price_form_id: Look up availability for a specific price form.
+        employee_ids: Filter by specific pro UUIDs.
     """
-    headers = get_headers()
     params: Dict[str, Any] = {}
-    if start_date:
+    if start_date is not None:
         params["start_date"] = start_date
     if show_for_days is not None:
-        params["show_for_days"] = str(show_for_days)
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"{API_BASE_URL}/company/schedule_availability/booking_windows",
-            headers=headers,
-            params=params or None,
-        )
-        response.raise_for_status()
-        return response.json()
+        params["show_for_days"] = show_for_days
+    if service_id is not None:
+        params["service_id"] = service_id
+    if service_duration is not None:
+        params["service_duration"] = service_duration
+    if price_form_id is not None:
+        params["price_form_id"] = price_form_id
+    if employee_ids:
+        params["employee_ids"] = employee_ids
+    return await make_api_request(
+        "GET",
+        "/company/schedule_availability/booking_windows",
+        params=params or None,
+    )
 
 
 if __name__ == "__main__":
-    mcp.run() 
+    mcp.run()

@@ -1,142 +1,75 @@
 #!/usr/bin/env python3
 """
 Housecall Pro Tags MCP Server
-
-This server provides tags management functionality for Housecall Pro,
-including retrieving, creating, and updating tags.
 """
 
-import os
-from typing import Optional, Dict, Any, List
+from __future__ import annotations
 
-import httpx
+from typing import Any, Dict, Optional
+
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-# Load environment variables
+from housecallpro_http import make_api_request
+
 load_dotenv()
 
-# FastMCP server
 mcp = FastMCP("Housecall Pro Tags")
-
-# Configuration
-API_KEY = os.getenv("HOUSECALL_PRO_API_KEY")
-API_BASE_URL = "https://api.housecallpro.com"
-
-if not API_KEY:
-    raise ValueError("HOUSECALL_PRO_API_KEY environment variable is required")
-
-
-def get_headers() -> Dict[str, str]:
-    """
-    Returns the headers needed for API requests including authentication.
-    """
-    return {
-        "Authorization": f"Token {API_KEY}",
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
 
 
 @mcp.tool()
 async def get_tags(
     page: Optional[int] = None,
     page_size: Optional[int] = None,
-    name: Optional[str] = None,
-    tag_type: Optional[str] = None,
-    is_active: Optional[bool] = None,
+    sort_by: Optional[str] = None,
+    sort_direction: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """
-    Retrieves a list of tags with optional filtering and pagination.
+    """Retrieve tags with optional pagination.
 
     Args:
-        page: The page number to retrieve.
-        page_size: The number of tags per page.
-        name: Filter tags by name.
-        tag_type: Filter tags by type (e.g., 'customer', 'job').
-        is_active: Filter tags by active status.
-
-    Returns:
-        A dictionary containing a list of tags and pagination info.
+        page: Page number (default: 1).
+        page_size: Results per page (default: 10).
+        sort_by: Sort field (``"created_at"``, ``"name"``).
+        sort_direction: ``"asc"`` or ``"desc"``.
     """
-    headers = get_headers()
-    params = {}
+    params: Dict[str, Any] = {}
     if page is not None:
         params["page"] = page
     if page_size is not None:
         params["page_size"] = page_size
-    if name:
-        params["name"] = name
-    if tag_type:
-        params["tag_type"] = tag_type
-    if is_active is not None:
-        params["is_active"] = is_active
-
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"{API_BASE_URL}/tags", headers=headers, params=params
-        )
-        response.raise_for_status()
-        return response.json()
+    if sort_by is not None:
+        params["sort_by"] = sort_by
+    if sort_direction is not None:
+        params["sort_direction"] = sort_direction
+    return await make_api_request("GET", "/tags", params=params or None)
 
 
 @mcp.tool()
-async def create_tag(
-    name: str, tag_type: str, is_active: Optional[bool] = None
-) -> Dict[str, Any]:
-    """
-    Creates a new tag.
+async def create_tag(name: str) -> Dict[str, Any]:
+    """Create a new tag.
 
     Args:
-        name: The name of the tag.
-        tag_type: The type of tag (e.g., 'customer', 'job').
-        is_active: Whether the tag is active. Defaults to true.
-
-    Returns:
-        A dictionary containing the created tag.
+        name: Tag name (required).
     """
-    headers = get_headers()
-    json_payload = {"name": name, "tag_type": tag_type}
-    if is_active is not None:
-        json_payload["is_active"] = is_active
-
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            f"{API_BASE_URL}/tags", headers=headers, json=json_payload
-        )
-        response.raise_for_status()
-        return response.json()
+    return await make_api_request("POST", "/tags", json={"name": name})
 
 
 @mcp.tool()
 async def update_tag(
-    tag_id: str, name: Optional[str] = None, is_active: Optional[bool] = None
+    tag_id: str,
+    name: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """
-    Updates an existing tag.
+    """Update a tag.
 
     Args:
-        tag_id: The unique identifier of the tag to update.
-        name: The new name for the tag.
-        is_active: The new active status for the tag.
-
-    Returns:
-        A dictionary containing the updated tag.
+        tag_id: The tag UUID.
+        name: New name for the tag.
     """
-    headers = get_headers()
-    json_payload = {}
-    if name:
-        json_payload["name"] = name
-    if is_active is not None:
-        json_payload["is_active"] = is_active
-
-    async with httpx.AsyncClient() as client:
-        response = await client.put(
-            f"{API_BASE_URL}/tags/{tag_id}", headers=headers, json=json_payload
-        )
-        response.raise_for_status()
-        return response.json()
+    data: Dict[str, Any] = {}
+    if name is not None:
+        data["name"] = name
+    return await make_api_request("PUT", f"/tags/{tag_id}", json=data)
 
 
 if __name__ == "__main__":
-    mcp.run() 
+    mcp.run()

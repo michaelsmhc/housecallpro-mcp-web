@@ -1,131 +1,205 @@
 #!/usr/bin/env python3
 """
-Housecall Pro Price Forms MCP Server
-
-This server provides price forms functionality for Housecall Pro,
-including creating price forms for leads.
+Housecall Pro Price Forms (Price Book) MCP Server
 """
 
-import os
-from typing import Optional, Dict, Any, List
+from __future__ import annotations
 
-import httpx
+from typing import Any, Dict, List, Optional
+
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-# Load environment variables
+from housecallpro_http import make_api_request
+
 load_dotenv()
 
-# FastMCP server
 mcp = FastMCP("Housecall Pro Price Forms")
 
-# Configuration
-API_KEY = os.getenv("HOUSECALL_PRO_API_KEY")
-API_BASE_URL = "https://api.housecallpro.com"
-
-if not API_KEY:
-    raise ValueError("HOUSECALL_PRO_API_KEY environment variable is required")
+ENDPOINT = "/api/price_book/price_forms"
 
 
-def get_headers() -> Dict[str, str]:
+@mcp.tool()
+async def get_price_forms(
+    page: Optional[int] = None,
+    page_size: Optional[int] = None,
+) -> Dict[str, Any]:
+    """List active price-book price forms.
+
+    Args:
+        page: Page number (default: 1).
+        page_size: Results per page (default: 10).
     """
-    Returns the headers needed for API requests including authentication.
+    params: Dict[str, Any] = {}
+    if page is not None:
+        params["page"] = page
+    if page_size is not None:
+        params["page_size"] = page_size
+    return await make_api_request("GET", ENDPOINT, params=params or None)
+
+
+@mcp.tool()
+async def get_price_form(uuid: str) -> Dict[str, Any]:
+    """Get a single price form by ID.
+
+    Args:
+        uuid: The price-form UUID (e.g. ``"pbpf_…"``).
     """
-    return {
-        "Authorization": f"Token {API_KEY}",
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
+    return await make_api_request("GET", f"{ENDPOINT}/{uuid}")
 
 
 @mcp.tool()
 async def create_price_form(
-    lead_id: str,
-    customer_name: str,
-    customer_phone_number: Optional[str] = None,
-    customer_email: Optional[str] = None,
-    line_items: Optional[List[Dict[str, Any]]] = None,
-    expiration_date: Optional[str] = None,
-    notes: Optional[str] = None
+    name: str,
+    description: Optional[str] = None,
+    taxable: Optional[bool] = None,
+    olb_enabled: Optional[bool] = None,
+    duration_in_minutes: Optional[int] = None,
+    dynamic_duration_enabled: Optional[bool] = None,
+    bookable_as: Optional[str] = None,
+    automatically_add_to_new_job: Optional[bool] = None,
+    question_1: Optional[str] = None,
+    question_2: Optional[str] = None,
+    service_area_pricing_enabled: Optional[bool] = None,
+    default_service_zone_id: Optional[str] = None,
+    fields_attributes: Optional[List[Dict[str, Any]]] = None,
+    assigned: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """
-    Create a new price form for a customer.
-    
+    """Create a new price-book price form.
+
     Args:
-        lead_id: The ID of the lead to create the price form for (required)
-        customer_name: Name of the customer (required)
-        customer_phone_number: Phone number of the customer
-        customer_email: Email address of the customer  
-        line_items: List of line items to include in the price form
-                   Each item should have: material_id, quantity, unit_price
-        expiration_date: When the price form expires (ISO 8601 format)
-        notes: Additional notes for the price form
-    
-    Returns:
-        Dict containing the created price form data
-    
-    Raises:
-        ValueError: If required parameters are missing or invalid
-        httpx.HTTPStatusError: If the API request fails
+        name: Display name (required).
+        description: Description of the service.
+        taxable: Whether the price form is taxable.
+        olb_enabled: Whether online booking is enabled.
+        duration_in_minutes: Default duration.
+        dynamic_duration_enabled: Whether field selections can
+            extend the duration.
+        bookable_as: ``"job"`` or ``"estimate"``.
+        automatically_add_to_new_job: Auto-add to new jobs.
+        question_1: Custom booking question.
+        question_2: Custom booking question.
+        service_area_pricing_enabled: Whether service-area pricing
+            is enabled.
+        default_service_zone_id: Default service-zone UUID.
+        fields_attributes: List of field definitions. Each field
+            has ``name``, ``kind`` (``"single_select"``,
+            ``"multiple_select"``, ``"quantity_select"``,
+            ``"numerical_range"``), ``price`` (cents),
+            ``order_index``, ``duration_in_minutes``, and
+            ``options_attributes``.
+        assigned: Dict with ``pros`` (list of
+            ``{"uuid": …, "full_name": …}``) and/or
+            ``tags`` (list of str).
     """
-    # Input validation
-    if not lead_id or not lead_id.strip():
-        raise ValueError("lead_id is required and cannot be empty")
-    
-    if not customer_name or not customer_name.strip():
-        raise ValueError("customer_name is required and cannot be empty")
-    
-    # Prepare the request data
-    price_form_data = {
-        "lead_id": lead_id.strip(),
-        "customer_name": customer_name.strip(),
-    }
-    
-    if customer_phone_number:
-        price_form_data["customer_phone_number"] = customer_phone_number.strip()
-    
-    if customer_email:
-        price_form_data["customer_email"] = customer_email.strip()
-    
-    if line_items:
-        price_form_data["line_items"] = line_items
-    
-    if expiration_date:
-        price_form_data["expiration_date"] = expiration_date
-    
-    if notes:
-        price_form_data["notes"] = notes.strip()
-    
-    try:
-        result = await make_api_request(
-            method="POST",
-            endpoint="/price_forms",
-            json_data=price_form_data
-        )
-        return {
-            "success": True,
-            "data": result,
-            "message": f"Price form created successfully for customer '{customer_name}'"
-        }
-    except httpx.HTTPStatusError as e:
-        error_detail = "Unknown error"
-        try:
-            error_response = e.response.json()
-            error_detail = error_response.get("message", str(e))
-        except:
-            error_detail = str(e)
-        
-        return {
-            "success": False,
-            "error": f"Failed to create price form: {error_detail}",
-            "status_code": e.response.status_code
-        }
-    except Exception as e:
-        return {
-            "success": False,
-            "error": f"Unexpected error creating price form: {str(e)}"
-        }
+    data: Dict[str, Any] = {"name": name}
+    if description is not None:
+        data["description"] = description
+    if taxable is not None:
+        data["taxable"] = taxable
+    if olb_enabled is not None:
+        data["olb_enabled"] = olb_enabled
+    if duration_in_minutes is not None:
+        data["duration_in_minutes"] = duration_in_minutes
+    if dynamic_duration_enabled is not None:
+        data["dynamic_duration_enabled"] = dynamic_duration_enabled
+    if bookable_as is not None:
+        data["bookable_as"] = bookable_as
+    if automatically_add_to_new_job is not None:
+        data["automatically_add_to_new_job"] = automatically_add_to_new_job
+    if question_1 is not None:
+        data["question_1"] = question_1
+    if question_2 is not None:
+        data["question_2"] = question_2
+    if service_area_pricing_enabled is not None:
+        data["service_area_pricing_enabled"] = service_area_pricing_enabled
+    if default_service_zone_id is not None:
+        data["default_service_zone_id"] = default_service_zone_id
+    if fields_attributes is not None:
+        data["fields_attributes"] = fields_attributes
+    if assigned is not None:
+        data["assigned"] = assigned
+    return await make_api_request("POST", ENDPOINT, json=data)
+
+
+@mcp.tool()
+async def update_price_form(
+    uuid: str,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    taxable: Optional[bool] = None,
+    olb_enabled: Optional[bool] = None,
+    duration_in_minutes: Optional[int] = None,
+    dynamic_duration_enabled: Optional[bool] = None,
+    bookable_as: Optional[str] = None,
+    automatically_add_to_new_job: Optional[bool] = None,
+    question_1: Optional[str] = None,
+    question_2: Optional[str] = None,
+    service_area_pricing_enabled: Optional[bool] = None,
+    default_service_zone_id: Optional[str] = None,
+    fields_attributes: Optional[List[Dict[str, Any]]] = None,
+    assigned: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Update a price-book price form.
+
+    Args:
+        uuid: Price-form UUID.
+        name: Display name.
+        description: Description.
+        taxable: Taxable status.
+        olb_enabled: Online booking enabled.
+        duration_in_minutes: Default duration.
+        dynamic_duration_enabled: Dynamic duration.
+        bookable_as: ``"job"`` or ``"estimate"``.
+        automatically_add_to_new_job: Auto-add to new jobs.
+        question_1: Custom booking question.
+        question_2: Custom booking question.
+        service_area_pricing_enabled: Service-area pricing.
+        default_service_zone_id: Default service-zone UUID.
+        fields_attributes: Field definitions.
+        assigned: Pro/tag assignments.
+    """
+    data: Dict[str, Any] = {}
+    if name is not None:
+        data["name"] = name
+    if description is not None:
+        data["description"] = description
+    if taxable is not None:
+        data["taxable"] = taxable
+    if olb_enabled is not None:
+        data["olb_enabled"] = olb_enabled
+    if duration_in_minutes is not None:
+        data["duration_in_minutes"] = duration_in_minutes
+    if dynamic_duration_enabled is not None:
+        data["dynamic_duration_enabled"] = dynamic_duration_enabled
+    if bookable_as is not None:
+        data["bookable_as"] = bookable_as
+    if automatically_add_to_new_job is not None:
+        data["automatically_add_to_new_job"] = automatically_add_to_new_job
+    if question_1 is not None:
+        data["question_1"] = question_1
+    if question_2 is not None:
+        data["question_2"] = question_2
+    if service_area_pricing_enabled is not None:
+        data["service_area_pricing_enabled"] = service_area_pricing_enabled
+    if default_service_zone_id is not None:
+        data["default_service_zone_id"] = default_service_zone_id
+    if fields_attributes is not None:
+        data["fields_attributes"] = fields_attributes
+    if assigned is not None:
+        data["assigned"] = assigned
+    return await make_api_request("PUT", f"{ENDPOINT}/{uuid}", json=data)
+
+
+@mcp.tool()
+async def delete_price_form(uuid: str) -> Dict[str, Any]:
+    """Delete a price form.
+
+    Args:
+        uuid: Price-form UUID to delete.
+    """
+    return await make_api_request("DELETE", f"{ENDPOINT}/{uuid}")
 
 
 if __name__ == "__main__":
-    mcp.run() 
+    mcp.run()

@@ -1,55 +1,48 @@
 #!/usr/bin/env python3
 """
 Housecall Pro Company MCP Server
-
-This server provides company information functionality for Housecall Pro.
 """
 
-import os
-from typing import Dict, Any
+from __future__ import annotations
 
-import httpx
+from typing import Any, Dict, Optional
+
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-# Load environment variables
+from housecallpro_http import make_api_request
+
 load_dotenv()
 
-# FastMCP server
 mcp = FastMCP("Housecall Pro Company")
-
-# Configuration
-API_KEY = os.getenv("HOUSECALL_PRO_API_KEY")
-API_BASE_URL = "https://api.housecallpro.com"
-
-if not API_KEY:
-    raise ValueError("HOUSECALL_PRO_API_KEY environment variable is required")
-
-
-def get_headers() -> Dict[str, str]:
-    """
-    Returns the headers needed for API requests including authentication.
-    """
-    return {
-        "Authorization": f"Token {API_KEY}",
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
 
 
 @mcp.tool()
 async def get_company() -> Dict[str, Any]:
-    """
-    Retrieves the company information.
+    """Retrieve company information."""
+    return await make_api_request("GET", "/company")
+
+
+@mcp.tool()
+async def update_franchise_info(
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Update franchise information for the company.
+
+    Args:
+        metadata: Dict with optional keys ``territory_management``,
+            ``franchisee_identifier``, and ``external``.
 
     Returns:
-        A dictionary containing the company information.
+        Updated company object.
     """
-    headers = get_headers()
-    async with httpx.AsyncClient() as client:
-        response = await client.get(f"{API_BASE_URL}/company", headers=headers)
-        response.raise_for_status()
-        return response.json()
+    data: Dict[str, Any] = {}
+    if metadata is not None:
+        data["metadata"] = metadata
+    return await make_api_request(
+        "PATCH", "/company/franchise_info", json=data
+    )
+
 
 if __name__ == "__main__":
-    mcp.run() 
+    mcp.run()
