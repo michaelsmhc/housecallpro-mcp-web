@@ -30,7 +30,7 @@ DEFAULT_MODULES: OrderedDictType[str, str] = OrderedDict(
         ("housecallpro_estimates", "estimates"),
         ("housecallpro_events", "events"),
         ("housecallpro_invoices", "invoices"),
-        ("housecallpro_invoices_query", "invoices_query"),
+        # ("housecallpro_invoices_query", "invoices_query"),  # removed — duplicate of invoices
         ("housecallpro_job_invoices", "job_invoices"),
         ("housecallpro_job_types", "job_types"),
         ("housecallpro_jobs", "jobs"),
@@ -42,6 +42,12 @@ DEFAULT_MODULES: OrderedDictType[str, str] = OrderedDict(
         ("housecallpro_schedule", "schedule"),
         ("housecallpro_tags", "tags"),
         ("housecallpro_webhooks", "webhooks"),
+        # New domain modules (Phase 3)
+        ("housecallpro_checklists", "checklists"),
+        ("housecallpro_routes", "routes"),
+        ("housecallpro_pipeline", "pipeline"),
+        ("housecallpro_service_zones", "service_zones"),
+        ("housecallpro_price_book_services", "price_book_services"),
     ]
 )
 
