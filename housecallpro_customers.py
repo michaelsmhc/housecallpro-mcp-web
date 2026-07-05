@@ -4,131 +4,87 @@ Housecall Pro Customers MCP Server
 
 This server provides customer management functionality for Housecall Pro,
 including CRUD operations for customers and their addresses.
+
+All API calls are routed through the shared :mod:`housecallpro_http` module.
 """
 
-import os
-from typing import Optional, Dict, Any, List
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, Optional
 
 import httpx
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-# Load environment variables
+from housecallpro_http import make_api_request
+
 load_dotenv()
 
-# FastMCP server
 mcp = FastMCP("Housecall Pro Customers")
 
-# Configuration
-API_KEY = os.getenv("HOUSECALL_PRO_API_KEY")
-API_BASE_URL = "https://api.housecallpro.com"
 
-if not API_KEY:
-    raise ValueError("HOUSECALL_PRO_API_KEY environment variable is required")
+# ---------------------------------------------------------------------------
+# Customers
+# ---------------------------------------------------------------------------
 
-def get_headers() -> Dict[str, str]:
-    """Get headers for API requests."""
-    return {
-        "Authorization": f"Token {API_KEY}",
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
-
-
-async def make_api_request(method: str, endpoint: str, **kwargs) -> Dict[str, Any]:
-    """Make an API request to Housecall Pro."""
-    url = f"{API_BASE_URL}{endpoint}"
-    headers = get_headers()
-    
-    async with httpx.AsyncClient() as client:
-        response = await client.request(method, url, headers=headers, **kwargs)
-        response.raise_for_status()
-        return response.json()
-
-
-# CUSTOMER ENDPOINTS
 
 @mcp.tool()
 async def get_customers(
-    page: Optional[int] = 1,
-    per_page: Optional[int] = 50,
-    email: Optional[str] = None,
-    phone: Optional[str] = None,
-    company_name: Optional[str] = None,
-    first_name: Optional[str] = None,
-    last_name: Optional[str] = None,
-    tags: Optional[str] = None,
-    created_start: Optional[str] = None,
-    created_end: Optional[str] = None,
-    updated_start: Optional[str] = None,
-    updated_end: Optional[str] = None
-) -> dict:
-    """
-    Retrieve the best matching customer profile for the provided query details.
-
-    The tool searches Housecall Pro for customers matching the supplied filters,
-    returns the single most relevant profile, or reports that no confident match
-    could be found.
+    q: Optional[str] = None,
+    page: Optional[int] = None,
+    page_size: Optional[int] = None,
+    sort_by: Optional[str] = None,
+    sort_direction: Optional[str] = None,
+    location_ids: Optional[List[str]] = None,
+    expand: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Search and retrieve customers from Housecall Pro.
 
     Args:
-        page: Page number to fetch when querying the API (default: 1)
-        per_page: Number of customers fetched per page (default: 50, max supported by API: 200)
-        email: Exact email address to match
-        phone: Phone number (any format) to match
-        company_name: Company name to match
-        first_name: Customer first name
-        last_name: Customer last name
-        tags: Filter by customer tags (comma-separated)
-        created_start: Filter by creation date start (ISO 8601 format)
-        created_end: Filter by creation date end (ISO 8601 format)
-        updated_start: Filter by update date start (ISO 8601 format)
-        updated_end: Filter by update date end (ISO 8601 format)
+        q: Search query — matches against name, email, mobile number and
+           address (free-text).
+        page: Page number (default: 1).
+        page_size: Results per page (default: 10, max: 200).
+        sort_by: Attribute to sort by (e.g. ``"created_at"``).
+        sort_direction: ``"asc"`` or ``"desc"`` (default: ``"desc"``).
+        location_ids: Filter by location UUIDs (ignored when ``X-Company-Id``
+                      header is set).
+        expand: Extra data to include — ``"attachments"``, ``"do_not_service"``.
+
+    Returns:
+        Paginated list of customers.
     """
-    params = {
-        "page": page,
-        "per_page": per_page,
-        "email": email,
-        "phone": phone,
-        "company_name": company_name,
-        "first_name": first_name,
-        "last_name": last_name,
-        "tags": tags,
-        "created_start": created_start,
-        "created_end": created_end,
-        "updated_start": updated_start,
-        "updated_end": updated_end,
-    }
+    params: Dict[str, Any] = {}
+    if q is not None:
+        params["q"] = q
+    if page is not None:
+        params["page"] = max(1, int(page))
+    if page_size is not None:
+        params["page_size"] = max(1, min(int(page_size), 200))
+    if sort_by is not None:
+        params["sort_by"] = sort_by
+    if sort_direction is not None:
+        params["sort_direction"] = sort_direction
+    if location_ids:
+        params["location_ids"] = location_ids
+    if expand:
+        params["expand"] = expand
 
-    clean_params = {k: v for k, v in params.items() if v is not None}
-    if "per_page" in clean_params:
-        try:
-            clean_params["per_page"] = max(1, min(int(clean_params["per_page"]), 200))
-        except (ValueError, TypeError):
-            clean_params.pop("per_page", None)
-    if "page" in clean_params:
-        try:
-            clean_params["page"] = max(1, int(clean_params["page"]))
-        except (ValueError, TypeError):
-            clean_params.pop("page", None)
-
-    if phone:
-        clean_params.setdefault("q", str(phone).strip())
-
-    return await make_api_request("GET", "/customers", params=clean_params)
+    return await make_api_request("GET", "/customers", params=params or None)
 
 
 @mcp.tool()
-async def get_customer(customer_id: str) -> dict:
-    """
-    Get a specific customer by ID.
-    
+async def get_customer(customer_id: str) -> Dict[str, Any]:
+    """Get a specific customer by ID.
+
     Args:
-        customer_id: The unique identifier for the customer
+        customer_id: The unique identifier for the customer.
     """
     try:
         return await make_api_request("GET", f"/customers/{customer_id}")
-    except httpx.HTTPStatusError as e:
-        if e.response.status_code == 404:
+    except RuntimeError as exc:
+        if "404" in str(exc):
             return {"error": f"Customer {customer_id} not found"}
         raise
 
@@ -141,57 +97,51 @@ async def create_customer(
     mobile_number: Optional[str] = None,
     home_number: Optional[str] = None,
     work_number: Optional[str] = None,
-    company_name: Optional[str] = None,
-    is_commercial: Optional[bool] = False,
+    company: Optional[str] = None,
     notifications_enabled: Optional[bool] = True,
     lead_source: Optional[str] = None,
     tags: Optional[List[str]] = None,
-    notes: Optional[str] = None
-) -> dict:
-    """
-    Create a new customer.
-    
+    notes: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Create a new customer.
+
     Args:
-        first_name: Customer's first name (required)
-        last_name: Customer's last name (required)
-        email: Customer's email address
-        mobile_number: Customer's mobile phone number
-        home_number: Customer's home phone number
-        work_number: Customer's work phone number
-        company_name: Company name for commercial customers
-        is_commercial: Whether this is a commercial customer (default: False)
-        notifications_enabled: Whether notifications are enabled (default: True)
-        lead_source: How the customer was acquired
-        tags: List of tags to assign to the customer
-        notes: Notes about the customer
+        first_name: Customer's first name (required).
+        last_name: Customer's last name (required).
+        email: Customer's email address.
+        mobile_number: Customer's mobile phone number.
+        home_number: Customer's home phone number.
+        work_number: Customer's work phone number.
+        company: Company name.
+        notifications_enabled: Whether notifications are enabled (default: True).
+        lead_source: How the customer was acquired.
+        tags: List of tags to assign to the customer.
+        notes: Notes about the customer.
     """
-    customer_data = {
+    customer_data: Dict[str, Any] = {
         "first_name": first_name,
-        "last_name": last_name
+        "last_name": last_name,
     }
-    
-    # Add optional fields if provided
-    if email:
+
+    if email is not None:
         customer_data["email"] = email
-    if mobile_number:
+    if mobile_number is not None:
         customer_data["mobile_number"] = mobile_number
-    if home_number:
+    if home_number is not None:
         customer_data["home_number"] = home_number
-    if work_number:
+    if work_number is not None:
         customer_data["work_number"] = work_number
-    if company_name:
-        customer_data["company_name"] = company_name
-    if is_commercial is not None:
-        customer_data["is_commercial"] = is_commercial
+    if company is not None:
+        customer_data["company"] = company
     if notifications_enabled is not None:
         customer_data["notifications_enabled"] = notifications_enabled
-    if lead_source:
+    if lead_source is not None:
         customer_data["lead_source"] = lead_source
-    if tags:
+    if tags is not None:
         customer_data["tags"] = tags
-    if notes:
+    if notes is not None:
         customer_data["notes"] = notes
-    
+
     return await make_api_request("POST", "/customers", json=customer_data)
 
 
@@ -204,34 +154,32 @@ async def update_customer(
     mobile_number: Optional[str] = None,
     home_number: Optional[str] = None,
     work_number: Optional[str] = None,
-    company_name: Optional[str] = None,
-    is_commercial: Optional[bool] = None,
+    company: Optional[str] = None,
     notifications_enabled: Optional[bool] = None,
     lead_source: Optional[str] = None,
     tags: Optional[List[str]] = None,
-    notes: Optional[str] = None
-) -> dict:
-    """
-    Update an existing customer.
-    
+    notes: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Update an existing customer.
+
+    Only the fields you provide will be changed.
+
     Args:
-        customer_id: The unique identifier for the customer (required)
-        first_name: Customer's first name
-        last_name: Customer's last name
-        email: Customer's email address
-        mobile_number: Customer's mobile phone number
-        home_number: Customer's home phone number
-        work_number: Customer's work phone number
-        company_name: Company name for commercial customers
-        is_commercial: Whether this is a commercial customer
-        notifications_enabled: Whether notifications are enabled
-        lead_source: How the customer was acquired
-        tags: List of tags to assign to the customer
-        notes: Notes about the customer
+        customer_id: The unique identifier for the customer (required).
+        first_name: Customer's first name.
+        last_name: Customer's last name.
+        email: Customer's email address.
+        mobile_number: Customer's mobile phone number.
+        home_number: Customer's home phone number.
+        work_number: Customer's work phone number.
+        company: Company name.
+        notifications_enabled: Whether notifications are enabled.
+        lead_source: How the customer was acquired.
+        tags: List of tags to assign to the customer.
+        notes: Notes about the customer.
     """
-    customer_data = {}
-    
-    # Add fields that are provided (not None)
+    customer_data: Dict[str, Any] = {}
+
     if first_name is not None:
         customer_data["first_name"] = first_name
     if last_name is not None:
@@ -244,10 +192,8 @@ async def update_customer(
         customer_data["home_number"] = home_number
     if work_number is not None:
         customer_data["work_number"] = work_number
-    if company_name is not None:
-        customer_data["company_name"] = company_name
-    if is_commercial is not None:
-        customer_data["is_commercial"] = is_commercial
+    if company is not None:
+        customer_data["company"] = company
     if notifications_enabled is not None:
         customer_data["notifications_enabled"] = notifications_enabled
     if lead_source is not None:
@@ -256,35 +202,66 @@ async def update_customer(
         customer_data["tags"] = tags
     if notes is not None:
         customer_data["notes"] = notes
-    
+
     return await make_api_request("PUT", f"/customers/{customer_id}", json=customer_data)
 
 
-@mcp.tool()
-async def get_customer_addresses(customer_id: str) -> dict:
-    """
-    Get all addresses for a specific customer.
-    
-    Args:
-        customer_id: The unique identifier for the customer
-    """
-    return await make_api_request("GET", f"/customers/{customer_id}/addresses")
+# ---------------------------------------------------------------------------
+# Addresses
+# ---------------------------------------------------------------------------
 
 
 @mcp.tool()
-async def get_customer_address(customer_id: str, address_id: str) -> dict:
-    """
-    Get a specific address for a customer.
-    
+async def get_customer_addresses(
+    customer_id: str,
+    page: Optional[int] = None,
+    page_size: Optional[int] = None,
+    sort_by: Optional[str] = None,
+    sort_direction: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Get all addresses for a customer.
+
     Args:
-        customer_id: The unique identifier for the customer
-        address_id: The unique identifier for the address
+        customer_id: The unique identifier for the customer.
+        page: Page number (default: 1).
+        page_size: Results per page (default: 10).
+        sort_by: Attribute to sort by (``"created_at"``, ``"updated_at"``).
+        sort_direction: ``"asc"`` or ``"desc"`` (default: ``"desc"``).
+    """
+    params: Dict[str, Any] = {}
+    if page is not None:
+        params["page"] = page
+    if page_size is not None:
+        params["page_size"] = page_size
+    if sort_by is not None:
+        params["sort_by"] = sort_by
+    if sort_direction is not None:
+        params["sort_direction"] = sort_direction
+
+    return await make_api_request(
+        "GET", f"/customers/{customer_id}/addresses", params=params or None
+    )
+
+
+@mcp.tool()
+async def get_customer_address(
+    customer_id: str, address_id: str
+) -> Dict[str, Any]:
+    """Get a specific address for a customer.
+
+    Args:
+        customer_id: The unique identifier for the customer.
+        address_id: The unique identifier for the address.
     """
     try:
-        return await make_api_request("GET", f"/customers/{customer_id}/addresses/{address_id}")
-    except httpx.HTTPStatusError as e:
-        if e.response.status_code == 404:
-            return {"error": f"Address {address_id} not found for customer {customer_id}"}
+        return await make_api_request(
+            "GET", f"/customers/{customer_id}/addresses/{address_id}"
+        )
+    except RuntimeError as exc:
+        if "404" in str(exc):
+            return {
+                "error": f"Address {address_id} not found for customer {customer_id}"
+            }
         raise
 
 
@@ -295,50 +272,43 @@ async def create_customer_address(
     city: str,
     state: str,
     zip: str,
-    country: Optional[str] = "US",
-    type: Optional[str] = "service",
-    notes: Optional[str] = None,
-    contact_name: Optional[str] = None,
-    contact_phone: Optional[str] = None,
-    is_primary: Optional[bool] = False
-) -> dict:
-    """
-    Create a new address for a customer.
-    
+    country: str = "US",
+    street_line_2: Optional[str] = None,
+    latitude: Optional[float] = None,
+    longitude: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Create a new address for a customer.
+
     Args:
-        customer_id: The unique identifier for the customer (required)
-        street: Street address (required)
-        city: City (required)
-        state: State (required)
-        zip: ZIP code (required)
-        country: Country code (default: "US")
-        type: Address type (e.g., "service", "billing") (default: "service")
-        notes: Notes about the address
-        contact_name: Contact person at this address
-        contact_phone: Contact phone for this address
-        is_primary: Whether this is the primary address (default: False)
+        customer_id: The unique identifier for the customer (required).
+        street: Street address (required).
+        city: City (required).
+        state: State (required).
+        zip: ZIP or postal code (required).
+        country: Country code (default: ``"US"``).
+        street_line_2: Apartment, suite, etc.
+        latitude: Geographic latitude.
+        longitude: Geographic longitude.
     """
-    address_data = {
+    address_data: Dict[str, Any] = {
         "street": street,
         "city": city,
         "state": state,
         "zip": zip,
         "country": country,
-        "type": type,
-        "is_primary": is_primary
     }
-    
-    # Add optional fields if provided
-    if notes:
-        address_data["notes"] = notes
-    if contact_name:
-        address_data["contact_name"] = contact_name
-    if contact_phone:
-        address_data["contact_phone"] = contact_phone
-    
-    return await make_api_request("POST", f"/customers/{customer_id}/addresses", json=address_data)
+
+    if street_line_2 is not None:
+        address_data["street_line_2"] = street_line_2
+    if latitude is not None:
+        address_data["latitude"] = latitude
+    if longitude is not None:
+        address_data["longitude"] = longitude
+
+    return await make_api_request(
+        "POST", f"/customers/{customer_id}/addresses", json=address_data
+    )
 
 
-# Run the server
 if __name__ == "__main__":
-    mcp.run() 
+    mcp.run()
